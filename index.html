@@ -220,14 +220,15 @@ function targetsFor(p,kg){
   const bmr=Math.round(10*kg+6.25*p.cm-5*p.age+(p.sex==='f'?-161:5));
   const tdee=Math.round(bmr*1.55);
   const floor=p.sex==='f'?1200:1500;
-  const kcal=Math.max(floor,Math.floor((tdee-p.rate*7700/7)/50)*50);
+  const want=Math.floor((tdee-p.rate*7700/7)/50)*50,kcal=Math.max(floor,want);
+  const eff=Math.max(0,+((tdee-kcal)*7/7700).toFixed(2)),capped=want<floor;
   const P=n5(kg*2),F=Math.max(40,n5(kg*0.8)),Cc=Math.max(100,r5((kcal-P*4-F*9)/4));
-  return {bmr,tdee,kcal,p:P,f:F,c:Cc,kg};
+  return {bmr,tdee,kcal,p:P,f:F,c:Cc,kg,floor,want,eff,capped};
 }
 function qtyTxt(q,u){if(q===0.5)return 'ครึ่ง'+u;const t=String(+q.toFixed(1));return u==='g'?t+' g':t+' '+u}
 function applyProfile(){
   const p=prof()||{sex:'f',age:30,cm:160,kg:60,rate:0.4};
-  START_KG=+p.kg;RATE=+p.rate;
+  START_KG=+p.kg;RATE=Math.min(+p.rate,targetsFor(p,+p.kg).eff)||+p.rate;
   const w=weighList(),kg=w.length?w[w.length-1].kg:START_KG;
   const t=targetsFor(p,kg);KCAL=t.kcal;TG=t;
   const share={b:[.31,.34,.35],l:[.345,.33,.35],d:[.345,.33,.30]};
@@ -341,6 +342,7 @@ function weigh(){
   '<button type="button" class="big" data-copy="1">คัดลอกน้ำหนักทั้งหมด</button><p class="note">กดคัดลอก แล้วไปวางในแชทหรือโน้ตได้ ข้อมูลทั้งหมดเก็บอยู่ใน iPhone เครื่องนี้ ถ้าลบไอคอนออกจากหน้าจอโฮม ข้อมูลจะหายด้วย</p>';
 }
 let pd=null;
+function rateNote(){const kg=+pd.kg,r=+pd.rate;if(kg>=35&&r>kg*0.01)return 'เกิน 1% ของน้ำหนักตัวต่อสัปดาห์ ลดเร็วแบบนี้มักหิวมาก เสียกล้าม และเด้งกลับง่าย';return r>=0.75?'ทำได้ถ้ากินตามเป้าและซ้อมครบ แต่จะหิวกว่าปกติ':'0.4 ถึง 0.5 กำลังดี ไม่หิวมากและไม่เสียกล้าม'}
 function setup(){
   const p=prof();
   if(!pd) pd=p?Object.assign({},p):{name:'',sex:'',age:'',cm:'',kg:'',rate:0.4};
@@ -354,8 +356,8 @@ function setup(){
   fld('name','ชื่อเล่น','','text')+
   '<div style="display:flex;flex-direction:column;gap:6px"><span style="font-weight:600">เพศ</span><div style="display:flex;gap:8px">'+seg('sex','m','ชาย')+seg('sex','f','หญิง')+'</div></div>'+
   fld('age','อายุ','ปี')+fld('cm','ส่วนสูง','ซม.')+fld('kg','น้ำหนักตอนนี้','กก.')+
-  '<div style="display:flex;flex-direction:column;gap:6px"><span style="font-weight:600">อยากลดสัปดาห์ละ</span><div style="display:flex;gap:8px">'+seg('rate',0.25,'0.25 กก.')+seg('rate',0.4,'0.4 กก.')+seg('rate',0.5,'0.5 กก.')+'</div><span class="mut" style="font-size:12px">0.4 กก. กำลังดี ลดเร็วกว่านี้มักหิวและเสียกล้าม</span></div></div>'+
-  (t?'<div class="hud" style="padding:10px 12px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-weight:600">เป้าต่อวันของคุณ</span><span class="mono" style="font-size:22px;font-weight:800;color:'+C.cyan+'">'+fmt(t.kcal)+'<span class="mut" style="font-size:12px"> kcal</span></span></div><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="mac" style="border-color:'+C.pink+';color:'+C.pink+'">P '+t.p+'g</span><span class="mac" style="border-color:'+C.gold+';color:'+C.gold+'">F '+t.f+'g</span><span class="mac" style="border-color:'+C.lime+';color:'+C.lime+'">C '+t.c+'g</span></div><span class="mono mut" style="font-size:11px">BMR '+fmt(t.bmr)+' · TDEE '+fmt(t.tdee)+' (ซ้อม 5 วัน/สัปดาห์)</span></div>':'<p class="note">ใส่เพศ อายุ ส่วนสูง และน้ำหนักให้ครบ แล้วเป้าต่อวันจะขึ้นตรงนี้</p>')+
+  '<div style="display:flex;flex-direction:column;gap:6px"><span style="font-weight:600">อยากลดสัปดาห์ละ (กก.)</span><div style="display:flex;gap:6px">'+seg('rate',0.25,'0.25')+seg('rate',0.4,'0.4')+seg('rate',0.5,'0.5')+seg('rate',0.75,'0.75')+seg('rate',1,'1')+'</div><span class="mut" style="font-size:12px">'+rateNote()+'</span></div></div>'+
+  (t?'<div class="hud" style="padding:10px 12px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-weight:600">เป้าต่อวันของคุณ</span><span class="mono" style="font-size:22px;font-weight:800;color:'+C.cyan+'">'+fmt(t.kcal)+'<span class="mut" style="font-size:12px"> kcal</span></span></div><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="mac" style="border-color:'+C.pink+';color:'+C.pink+'">P '+t.p+'g</span><span class="mac" style="border-color:'+C.gold+';color:'+C.gold+'">F '+t.f+'g</span><span class="mac" style="border-color:'+C.lime+';color:'+C.lime+'">C '+t.c+'g</span></div>'+(t.capped?'<span style="font-size:12px;color:'+C.gold+'">ลด '+pd.rate+' กก./สัปดาห์ต้องกินราว '+fmt(Math.max(0,t.want))+' kcal ซึ่งต่ำกว่าขั้นต่ำที่ปลอดภัย แอปเลยตั้งไว้ที่ '+fmt(t.floor)+' kcal น่าจะลดได้ราว '+t.eff+' กก./สัปดาห์ ถ้าอยากเร็วขึ้นให้เดินหรือคาร์ดิโอเพิ่ม</span>':'')+'<span class="mono mut" style="font-size:11px">BMR '+fmt(t.bmr)+' · TDEE '+fmt(t.tdee)+' (ซ้อม 5 วัน/สัปดาห์)</span></div>':'<p class="note">ใส่เพศ อายุ ส่วนสูง และน้ำหนักให้ครบ แล้วเป้าต่อวันจะขึ้นตรงนี้</p>')+
   '<button type="button" class="big'+(ok?'':'')+'" id="saveP"'+(ok?'':' disabled style="opacity:.45"')+'>'+(p?'บันทึกข้อมูล':'▶ เริ่มเล่น')+'</button>'+
   '<p class="note">ข้อมูลเก็บไว้ในเครื่องนี้เครื่องเดียว ถ้าส่งแอปให้คนอื่น เขาจะกรอกของตัวเองแยกกัน แผนซ้อมวนซ้ำทุกสัปดาห์ และเป้าแคลอรี่จะคำนวณใหม่ทุกครั้งที่ชั่งน้ำหนัก ตัวเลขเป็นค่าประมาณ ถ้ามีโรคประจำตัวหรือตั้งครรภ์ ควรถามแพทย์ก่อน</p>';
 }
