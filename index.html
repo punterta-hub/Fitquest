@@ -257,6 +257,63 @@ const isFuture=k=>parse(k)>today();
 function selDay(){const d=parse(sel);return {d,p:plan[idxOf(d)],k:sel}}
 
 /* ---------- screens ---------- */
+const STEP_GOAL=8000;
+let hkPaste=false;
+function parseHK(t){
+  t=String(t||'');if(!/FQ/i.test(t))return null;
+  const g=k=>{const m=new RegExp(k+'\\s*[=:]\\s*([0-9][0-9.,\\s\\u00a0\\u202f]*)','i').exec(t);if(!m)return null;let v=m[1].replace(/[\s  ]/g,'');
+    if(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(v))v=v.replace(/,/g,'');else v=v.replace(',','.');const n=parseFloat(v);return isFinite(n)?n:null};
+  const o={steps:g('steps'),kcal:g('kcal'),kg:g('kg')};
+  if(o.steps!=null&&(o.steps<0||o.steps>100000))o.steps=null;
+  if(o.kcal!=null&&(o.kcal<0||o.kcal>5000))o.kcal=null;
+  if(o.kg!=null&&(o.kg<30||o.kg>250))o.kg=null;
+  return (o.steps!=null||o.kcal!=null||o.kg!=null)?o:null;
+}
+function importHK(t){
+  const o=parseHK(t);
+  if(!o){toast('ไม่เจอข้อมูลจาก Health ลองกดคำสั่งลัดอีกครั้ง',C.pink);return false}
+  const k=key(today()),sat=idxOf(today())===5;let ticked=false;
+  setDay(k,d=>{const h={at:new Date().toISOString()};if(o.steps!=null)h.steps=Math.round(o.steps);if(o.kcal!=null)h.kcal=Math.round(o.kcal);if(o.kg!=null)h.kg=+o.kg.toFixed(1);d.hk=h;
+    if(sat&&h.steps>=STEP_GOAL&&!(d.ex&&d.ex[0])){d.ex=Object.assign({},d.ex||{},{0:true});ticked=true}});
+  if(o.kg!=null)wInput=+o.kg.toFixed(1);
+  hkPaste=false;
+  toast(ticked?'เดินครบ 8,000 ก้าว! ติ๊กให้แล้ว':'รับข้อมูลจาก Health แล้ว',ticked?C.lime:C.cyan);
+  if(o.kg!=null&&!S.weigh[k])setTimeout(()=>toast('น้ำหนัก '+o.kg.toFixed(1)+' กก. กดบันทึกในหน้าน้ำหนัก',C.gold),1900);
+  render();return true;
+}
+function hkPanel(){
+  const h=dayOf(key(today())).hk||null,st=h&&h.steps!=null?h.steps:null;
+  const at=h?new Date(h.at):null,tm=at?pad(at.getHours())+':'+pad(at.getMinutes()):'';
+  return '<div class="panel" style="padding:10px 12px;display:flex;flex-direction:column;gap:8px">'+
+  '<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-weight:600">Apple Health วันนี้</span><span class="mono mut" style="font-size:11px">'+(h?'อัปเดต '+tm:'ยังไม่มีข้อมูล')+'</span></div>'+
+  (h?'<div style="display:flex;align-items:center;gap:8px"><span style="width:52px;font-size:13px;color:'+C.lime+';flex:none">ก้าว</span><div class="bar" style="flex:1"><i style="width:'+Math.min(100,Math.round((st||0)/STEP_GOAL*100))+'%;background:'+C.lime+'"></i></div><span class="mono mut" style="width:96px;text-align:right;font-size:11px;flex:none">'+(st!=null?fmt(st):'-')+'/'+fmt(STEP_GOAL)+'</span></div>'+
+    '<div style="display:flex;gap:14px;font-size:13px"><span>เผาผลาญจากขยับ <b class="mono" style="color:'+C.org+'">'+(h.kcal!=null?fmt(h.kcal):'-')+'</b> kcal</span>'+(h.kg!=null?'<span>น้ำหนัก <b class="mono" style="color:'+C.gold+'">'+h.kg.toFixed(1)+'</b> กก.</span>':'')+'</div>':'')+
+  (hkPaste?'<textarea id="hkTxt" rows="2" placeholder="กดค้างตรงนี้แล้วเลือกวาง" style="font:14px monospace;padding:8px;border-radius:8px;border:1px solid '+C.line+';background:#0A0D22;color:#fff;width:100%;box-sizing:border-box"></textarea><button type="button" class="btn" id="hkSave" style="background:'+C.lime+';color:#0B0E1F">บันทึกข้อมูลที่วาง</button>':'')+
+  '<div style="display:flex;gap:8px"><button type="button" class="btn" id="hkPaste" style="flex:1;background:'+C.cyan+';color:#0B0E1F">วางข้อมูลจาก Health</button><button type="button" class="btn" data-go="health" style="background:#2C3672;color:#F2F4FF">วิธีตั้ง</button></div>'+
+  '</div>';
+}
+function health(){
+  const st=(n,t)=>'<div class="row" style="align-items:flex-start"><span class="mono" style="width:24px;flex:none;font-weight:800;color:'+C.cyan+'">'+n+'</span><span style="flex:1;font-size:14px;line-height:1.5">'+t+'</span></div>';
+  return topbar('HEALTH LINK','รับก้าวเดินและแคลจาก Apple Watch')+
+  '<div class="hud" style="padding:10px 12px"><span style="font-size:14px;line-height:1.5">หน้าเว็บอ่าน Apple Health เองไม่ได้ เลยใช้แอป <b>คำสั่งลัด (Shortcuts)</b> ของ iPhone ดึงข้อมูลแล้วคัดลอกไว้ จากนั้นมากด <b>วางข้อมูลจาก Health</b> ในแอปนี้ ตั้งครั้งเดียว ใช้ได้ทุกวัน</span></div>'+
+  '<div class="panel" style="padding:10px 12px;display:flex;flex-direction:column;gap:8px"><span style="font-weight:600">ตั้งคำสั่งลัด (ครั้งแรกครั้งเดียว)</span>'+
+  st(1,'เปิดแอป <b>คำสั่งลัด</b> กด <b>+</b> ตั้งชื่อว่า <b>Fit Quest</b>')+
+  st(2,'เพิ่ม <b>Find Health Samples</b> (ค้นหาตัวอย่างสุขภาพ) ตั้ง Type เป็น <b>Steps</b> (ก้าว) เพิ่มตัวกรอง Start Date เป็น <b>Today</b> และ Source เป็น <b>ชื่อ Apple Watch</b> กันนับก้าวซ้ำกับ iPhone')+
+  st(3,'เพิ่ม <b>Calculate Statistics</b> (คำนวณสถิติ) เลือก <b>Sum</b> (ผลรวม)')+
+  st(4,'ทำข้อ 2 และ 3 ซ้ำ แต่เลือก Type เป็น <b>Active Energy</b> (พลังงานขณะเคลื่อนไหว)')+
+  st(5,'ถ้ามีตาชั่งที่ส่งน้ำหนักเข้า Health ให้เพิ่ม <b>Find Health Samples</b> Type <b>Weight</b> เรียงล่าสุดก่อน Limit 1 ถ้าไม่มีข้ามข้อนี้')+
+  st(6,'เพิ่ม <b>Text</b> (ข้อความ) พิมพ์ <span class="mono" style="color:'+C.gold+'">FQ steps= kcal= kg=</span> แล้วแตะหลังเครื่องหมาย = แต่ละตัว ใส่ผลจากข้อ 3, ข้อ 4 และข้อ 5 ตามลำดับ')+
+  st(7,'เพิ่ม <b>Copy to Clipboard</b> (คัดลอกไปยังคลิปบอร์ด) แล้วกดเสร็จสิ้น ครั้งแรกที่รัน iPhone จะถามสิทธิ์อ่าน Health ให้กดอนุญาต')+
+  '</div>'+
+  '<div class="panel" style="padding:10px 12px;display:flex;flex-direction:column;gap:8px"><span style="font-weight:600">ใช้ทุกวัน</span>'+
+  st('A','ตอนเย็น กดคำสั่งลัด <b>Fit Quest</b> (ลากไว้หน้าจอโฮมหรือวิดเจ็ตได้)')+
+  st('B','เปิดแอปนี้ กด <b>วางข้อมูลจาก Health</b> ที่หน้าหลัก ถ้า iPhone ถามให้กด <b>วาง</b>')+
+  '</div>'+
+  '<div class="panel" style="padding:10px 12px;display:flex;flex-direction:column;gap:8px"><span style="font-weight:600">ลองวางทดสอบ</span><span class="mut" style="font-size:13px">ข้อความที่ถูกต้องหน้าตาประมาณนี้</span><span class="mono" style="font-size:13px;color:'+C.gold+'">FQ steps=8123 kcal=412 kg=67.8</span></div>'+
+  '<button type="button" class="big" id="hkPaste">วางข้อมูลจาก Health</button>'+
+  (hkPaste?'<textarea id="hkTxt" rows="2" placeholder="กดค้างตรงนี้แล้วเลือกวาง" style="font:14px monospace;padding:8px;border-radius:8px;border:1px solid '+C.line+';background:#0A0D22;color:#fff;width:100%;box-sizing:border-box"></textarea><button type="button" class="btn" id="hkSave" style="background:'+C.lime+';color:#0B0E1F">บันทึกข้อมูลที่วาง</button>':'')+
+  '<p class="note">ชื่อปุ่มในคำสั่งลัดอาจต่างนิดหน่อยตามภาษาและรุ่น iOS ก้าวเดินวันเสาร์ถ้าครบ 8,000 แอปจะติ๊กภารกิจให้เอง แคลที่เผาผลาญมีไว้ดูเฉยๆ ไม่ได้บวกเพิ่มในเป้าการกิน</p>';
+}
 function home(){
   const {d,p,k}=selDay(),T=totals(),sc=dayScore(k);
   const nextAt=T.next?T.next[1]:T.xp,base=RANKS.find(r=>r[0]===T.rank)[1];
@@ -271,7 +328,7 @@ function home(){
   '<div class="hud" style="padding:12px;display:flex;gap:10px">'+hero(p.t,128)+
   '<div style="flex:1;display:flex;flex-direction:column;gap:8px"><div class="bubble">'+(sc.all?'เคลียร์แล้ว เก่งมาก!':says[p.t])+'</div><div class="cap"><span class="pix" style="font-size:10px;color:'+C.gold+'">'+(isToday?'TODAY':'PREVIEW')+'</span><div class="sh" style="font-size:19px;line-height:1.25"><b>'+esc(p.title)+'</b></div><span class="mut" style="font-size:12px">'+esc(p.kind)+' · '+esc(p.mins)+' · '+p.items.length+' ท่า</span></div><span class="mono mut" style="font-size:10px;letter-spacing:1px">ส่วนที่เล่น</span><div style="display:flex;flex-wrap:wrap;gap:5px">'+p.parts.map(x=>'<span class="pill" style="border-color:'+typeCol[p.t]+';color:'+typeCol[p.t]+'">'+esc(x)+'</span>').join('')+'</div></div></div>'+
   tabs()+
-  '<button type="button" class="big'+(sc.all?' ok':'')+'" data-go="quest">'+(sc.all?'ด่านนี้เคลียร์แล้ว ✓':'▶ เริ่มภารกิจ ('+sc.n+'/'+sc.total+')')+'</button>'+
+  '<button type="button" class="big'+(sc.all?' ok':'')+'" data-go="quest">'+(sc.all?'ด่านนี้เคลียร์แล้ว ✓':'▶ เริ่มภารกิจ ('+sc.n+'/'+sc.total+')')+'</button>'+(WEB?hkPanel():'')+
   (AND?'<button type="button" class="row" data-go="alert" style="width:100%;text-align:left"><span style="flex:1"><span style="display:block;font-weight:600">การแจ้งเตือน</span><span class="mut" style="font-size:12px">เปิดอยู่ '+rems().filter(r=>r.on).length+' รายการ · ซ้อม มื้ออาหาร ชั่งน้ำหนัก</span></span><span class="mono" style="color:'+C.cyan+'">ตั้งค่า ›</span></button>':'')+
   '<button type="button" class="row" data-go="setup" style="width:100%;text-align:left"><span style="flex:1"><span style="display:block;font-weight:600">ข้อมูลของฉัน'+((prof()||{}).name?' · '+esc(prof().name):'')+'</span><span class="mut" style="font-size:12px">'+(prof()?(prof().sex==='f'?'หญิง':'ชาย')+' '+prof().age+' ปี · '+prof().cm+' ซม. · เป้า '+fmt(KCAL)+' kcal':'ยังไม่ได้กรอก')+'</span></span><span class="mono" style="color:'+C.cyan+'">แก้ไข ›</span></button>'+
   syncNote();
@@ -425,13 +482,13 @@ const navEl=document.getElementById('nav'),app=document.getElementById('app');
 function render(){
   applyProfile();
   if(!prof()&&(AND||mode!=='loading')&&view!=='setup'){view='setup'}
-  const V={home,quest,food,reward,weigh,alert:alert_,setup}[view]||home;
+  const V={home,quest,food,reward,weigh,alert:alert_,setup,health}[view]||home;
   const y=window.scrollY;
   app.innerHTML=V();
   navEl.innerHTML=NAV.map(n=>'<button type="button" data-go="'+n[0]+'" class="'+(n[0]===view?'on':'')+'"'+(n[0]===view?' aria-current="page"':'')+'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+n[2]+'"/></svg>'+n[1]+'</button>').join('');
   window.scrollTo(0,y);
 }
-function go(v){if(v!==view){view=v;wInput=null;waistInput='';pd=null;try{history.replaceState(null,'','#'+v)}catch(e){location.hash=v}render();window.scrollTo(0,0)}}
+function go(v){if(v!==view){const keepW=v==='weigh'&&wInput!=null&&!S.weigh[key(today())];view=v;hkPaste=false;wInput=keepW?wInput:null;waistInput='';pd=null;try{history.replaceState(null,'','#'+v)}catch(e){location.hash=v}render();window.scrollTo(0,0)}}
 function setDay(k,f){const d=Object.assign({},S.days[k]||{});f(d);S.days[k]=d;save('days',k)}
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b) return;
@@ -446,6 +503,9 @@ document.addEventListener('click',e=>{
   if(ds.nset){try{window.Android.openNotifSettings()}catch(e){}return}
   if(ds.copy){const t=copyText();try{if(AND)window.Android.copy(t);else navigator.clipboard.writeText(t)}catch(e){}toast('คัดลอกแล้ว',C.cyan);return}
   if(ds.rest){startRest(+ds.rest);return}
+  if(b.id==='hkPaste'){const fb=()=>{hkPaste=true;render();const t=document.getElementById('hkTxt');if(t)t.focus();toast('กดค้างในช่องแล้วเลือกวาง',C.cyan)};
+    try{if(navigator.clipboard&&navigator.clipboard.readText){navigator.clipboard.readText().then(t=>{if(!importHK(t))fb()}).catch(fb)}else fb()}catch(e){fb()}return}
+  if(b.id==='hkSave'){const t=document.getElementById('hkTxt');importHK(t?t.value:'');return}
   if(ds.go){go(ds.go);return}
   if(ds.sel){sel=ds.sel;render();return}
   if(ds.how!=null){openHow(+ds.how);return}
